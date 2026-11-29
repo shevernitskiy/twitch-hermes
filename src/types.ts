@@ -213,6 +213,36 @@ export interface MidrollRequestEvent {
   };
 }
 
+/**
+ * 🔓 Topic: `bits-ext-v1-transaction.<...>` — Bits in Extensions transaction receipts.
+ *
+ * Payload omits the inner `type` discriminator.
+ */
+export interface BitsExtTransactionEvent {
+  type?: never;
+  transaction_id: string;
+  /** ISO 8601 timestamp. */
+  time: string;
+  sku: string;
+  user_id: string;
+  display_name: string;
+  channel_id: string;
+  /** Signed JWT receipt for the transaction. */
+  transactionReceipt: string;
+}
+
+/** 🔓 Topic: `bits-rewards-celebration-v1.<channelId>` — Bits automatic reward celebrations. */
+export type BitsRewardsCelebrationEvent = AutomaticRewardCelebrationEvent;
+
+/** An emote celebration triggered by an automatic reward. */
+export interface AutomaticRewardCelebrationEvent {
+  type: "automatic-reward-celebration";
+  data: {
+    emote_id: string;
+    emote_token: string;
+  };
+}
+
 /** 🔓 Topic: `broadcast-settings-update.<channelId>` — title, game or live status changed. */
 export interface BroadcastSettingsUpdateEvent {
   channel_id: string;
@@ -220,7 +250,7 @@ export interface BroadcastSettingsUpdateEvent {
   /** Channel login (lowercase name). */
   channel: string;
   old_status: string;
-  /** `"live"` or `"offline"`. */
+  /** New stream title. */
   status: string;
   old_game: string;
   game: string;
@@ -253,6 +283,20 @@ export interface AlertSetsCelebrationEvent {
 }
 
 /**
+ * 🧩 Topic: `channel-ext-v1.<channelId>-<extensionId>-...` — Twitch Extension PubSub messages.
+ *
+ * Payload omits the inner `type` discriminator.
+ */
+export interface ChannelExtEvent {
+  type?: never;
+  content_type: "application/json" | (string & {});
+  /** Serialized messages sent by the extension backend. */
+  content: string[];
+  num_messages: number;
+  request_numbers: unknown[];
+}
+
+/**
  * 🔓 Topic: `channel-sub-gifts-v1.<channelId>` — community gift subscriptions.
  *
  * Also emits `"gift-event"` (a gift was bought, payload not modelled).
@@ -276,20 +320,70 @@ export interface MysteryGiftPurchaseEvent {
   gift_to_live_followers: boolean;
 }
 
+/** 🔑 Topic: `chatrooms-user-v1.<userId>` — chatroom user notifications. */
+export type ChatroomsUserEvent = RefetchVideoTokenEvent;
+
+/** The client should refresh the playback access token for the channel. */
+export interface RefetchVideoTokenEvent {
+  type: "refetch_video_token";
+  data: {
+    channel_id: string;
+  };
+}
+
+/** 🔓 Topic: `collaboration-channel-v1.<channelId>` — Stream Together collaboration group lifecycle. */
+export type CollaborationChannelEvent = CollaborationGroupEvent;
+
+/** A participant in a collaboration group. */
+export interface CollaborationGroupUser {
+  user_id: string;
+  login: string;
+  display_name: string;
+  profile_image_urls: {
+    "28x28": string;
+    "50x50": string;
+    "70x70": string;
+    "96x96": string;
+    "150x150": string;
+    "300x300": string;
+    "600x600": string;
+  };
+  primary_color_hex: string;
+  status: "PENDING" | "ACTIVE" | (string & {});
+  role: "LEADER" | (string & {});
+  created_at: string;
+  updated_at: string;
+}
+
+/** A collaboration group was created, updated or disbanded. */
+export interface CollaborationGroupEvent {
+  type: "group-created" | "group-updated" | "group-disbanded";
+  data: {
+    group_id: string;
+    users: CollaborationGroupUser[];
+    created_at: string;
+    updated_at: string;
+  };
+}
+
 /**
  * 🔓 Topic: `community-points-channel-v1.<channelId>` — Channel Points of a channel,
  * as seen by its viewers.
  *
  * Other event types emitted on this topic:
  * `"custom-reward-created"`, `"custom-reward-deleted"`,
- * `"redemption-status-update"`, `"update-redemption-statuses-progress"`,
- * `"update-redemption-statuses-finished"`, `"automatic-reward-redeemed"`,
+ * `"update-redemption-statuses-progress"`,
+ * `"update-redemption-statuses-finished"`,
  * `"automatic-reward-updated"`, `"community-goal-created"`,
  * `"community-goal-updated"`, `"community-goal-deleted"`,
  * `"active-multipliers-updated"`, `"channel-settings-update"`.
  */
 export type CommunityPointsChannelEvent =
-  CommunityGoalContributionEvent | CustomRewardUpdatedEvent | RewardRedeemedEvent;
+  | AutomaticRewardRedeemedEvent
+  | CommunityGoalContributionEvent
+  | CustomRewardUpdatedEvent
+  | RedemptionStatusUpdateEvent
+  | RewardRedeemedEvent;
 
 /** Minimal user reference embedded in PubSub payloads. */
 export interface PubSubUser {
@@ -320,7 +414,7 @@ export interface CommunityPointsCustomReward {
     url_1x: string;
     url_2x: string;
     url_4x: string;
-  };
+  } | null;
   /** Hex color of the reward card. */
   background_color: string;
   is_enabled: boolean;
@@ -332,7 +426,7 @@ export interface CommunityPointsCustomReward {
   };
   should_redemptions_skip_request_queue: boolean;
   template_id: string | null;
-  updated_for_indicator_at: string;
+  updated_for_indicator_at: string | null;
   max_per_user_per_stream: {
     is_enabled: boolean;
     max_per_user_per_stream: number;
@@ -343,6 +437,78 @@ export interface CommunityPointsCustomReward {
   };
   redemptions_redeemed_current_stream: number | null;
   cooldown_expires_at: string | null;
+}
+
+/** A built-in automatic Channel Points / Bits reward as configured on the channel. */
+export interface CommunityPointsAutomaticReward {
+  channel_id: string;
+  reward_type: "SEND_GIGANTIFIED_EMOTE" | (string & {});
+  cost: number;
+  default_cost: number;
+  min_cost: number;
+  image: {
+    url_1x: string;
+    url_2x: string;
+    url_4x: string;
+  } | null;
+  default_image: {
+    url_1x: string;
+    url_2x: string;
+    url_4x: string;
+  };
+  background_color: string | null;
+  default_background_color: string;
+  is_enabled: boolean;
+  is_hidden_for_subs: boolean;
+  updated_for_indicator_at: string | null;
+  globally_updated_for_indicator_at: string;
+  is_in_stock: boolean;
+  max_per_stream: {
+    is_enabled: boolean;
+    max_per_stream: number;
+  };
+  max_per_user_per_stream: {
+    is_enabled: boolean;
+    max_per_user_per_stream: number;
+  };
+  global_cooldown: {
+    is_enabled: boolean;
+    global_cooldown_seconds: number;
+  };
+  cooldown_expires_at: string | null;
+  redemptions_redeemed_current_stream: number | null;
+  default_bits_cost: number;
+  bits_cost: number;
+  pricing_type: "BITS" | "POINTS" | (string & {});
+}
+
+/** A viewer redeemed an automatic reward. */
+export interface AutomaticRewardRedeemedEvent {
+  type: "automatic-reward-redeemed";
+  data: {
+    timestamp: string;
+    redemption: {
+      id: string;
+      user: PubSubUser;
+      channel_id: string;
+      redeemed_at: string;
+      reward: CommunityPointsAutomaticReward;
+      redemption_metadata: {
+        celebration_emote_metadata?: {
+          emote: {
+            id: string;
+            token: string;
+          };
+        };
+        send_gigantified_emote_metadata?: {
+          emote: {
+            id: string;
+            token: string;
+          };
+        };
+      };
+    };
+  };
 }
 
 /** Somebody contributed Channel Points to a creator goal. */
@@ -414,7 +580,26 @@ export interface RewardRedeemedEvent {
       reward: CommunityPointsCustomReward;
       /** Free-form text supplied by the viewer. */
       user_input?: string;
-      status: "FULFILLED" | "UNFULFILLED" | "CANCELED" | (string & {});
+      status: "FULFILLED" | "UNFULFILLED" | "CANCELED" | "ACTION_TAKEN" | (string & {});
+      cursor: string;
+    };
+  };
+}
+
+/** Status of a custom reward redemption changed. */
+export interface RedemptionStatusUpdateEvent {
+  type: "redemption-status-update";
+  data: {
+    timestamp: string;
+    redemption: {
+      id: string;
+      user: PubSubUser;
+      channel_id: string;
+      redeemed_at: string;
+      reward: CommunityPointsCustomReward;
+      /** Free-form text supplied by the viewer. */
+      user_input?: string;
+      status: "FULFILLED" | "UNFULFILLED" | "CANCELED" | "ACTION_TAKEN" | (string & {});
       cursor: string;
     };
   };
@@ -513,9 +698,9 @@ export interface ChannelCclsUpdatedEvent {
 /**
  * 🔓 Topic: `creator-goals-events-v1.<channelId>` — creator goals.
  *
- * Other goal lifecycle event types: `"goal_created"`, `"goal_achieved"`, `"goal_finished"`.
+ * Other goal lifecycle event types: `"goal_created"`, `"goal_finished"`.
  */
-export type CreatorGoalsEvent = GoalUpdatedEvent;
+export type CreatorGoalsEvent = GoalUpdatedEvent | GoalAchievedEvent;
 
 /** Progress of a creator goal changed. */
 export interface GoalUpdatedEvent {
@@ -541,7 +726,27 @@ export interface GoalUpdatedEvent {
   };
 }
 
-export type GuestStarChannelEvent = FavoriteChannelUpdateEvent;
+/** A creator goal reached its target. */
+export interface GoalAchievedEvent {
+  type: "goal_achieved";
+  data: {
+    goal: {
+      id: string;
+      contributionType: string;
+      state: string;
+      description: string;
+      currentContributions: number;
+      targetContributions: number;
+      progressBarAccentColor: string;
+      progressBarBackgroundColor: string;
+      createdAt: string;
+      shouldAutoIncrement: boolean;
+    };
+  };
+}
+
+/** 🔓 Topic: `guest-star-channel-v1.<channelId>` — Guest Star channel events. */
+export type GuestStarChannelEvent = FavoriteChannelUpdateEvent | CallStartedEvent | CallEndedEvent;
 
 export interface FavoriteChannelUpdateEvent {
   type: "favorite-channel-update";
@@ -551,6 +756,23 @@ export interface FavoriteChannelUpdateEvent {
     operation: string;
     collab_status: string;
     stream_status: string;
+  };
+}
+
+/** A Guest Star call started. */
+export interface CallStartedEvent {
+  type: "call-started";
+  data: {
+    session_id: string;
+  };
+}
+
+/** A Guest Star call ended. */
+export interface CallEndedEvent {
+  type: "call-ended";
+  data: {
+    session_id: string;
+    reason: "manually_ended" | (string & {});
   };
 }
 
@@ -582,6 +804,8 @@ export interface HypeTrainRewardItem {
   token: string;
   /** ISO 8601 expiry date of the reward. */
   reward_end_date: string;
+  reward_duration?: number;
+  emote_group?: number;
 }
 
 /** A reward the train can reach at a future level. */
@@ -616,6 +840,18 @@ export interface HypeTrainCompactProgress {
   total: number;
   remaining_seconds: number;
   all_time_high_state: "NONE" | (string & {});
+}
+
+/** Piñata variant details attached to Hype Train events. */
+export interface HypeTrainPinataDetails {
+  __typename: "PinataTrainDetails" | (string & {});
+  id: string;
+  deteriorationStage: "HEALTHY" | (string & {});
+  breakRewardEmote: {
+    __typename: "Emote";
+    id: string;
+    token: string;
+  };
 }
 
 /** Full Hype Train state, mirrored from Twitch's GraphQL model. */
@@ -674,7 +910,7 @@ export interface HypeTrainExecution {
     __typename: "HypeTrainConfig";
     id: string;
     willUseCreatorColor: boolean;
-    primaryHexColor: string;
+    primaryHexColor: string | null;
     conductorRewards: {
       __typename: "HypeTrainConductorReward";
       source: "SUBS" | "EXPLICIT_PURCHASE" | "BITS" | (string & {});
@@ -734,7 +970,7 @@ export interface HypeTrainExecution {
   }[];
   sharedHypeTrainDetails: unknown | null;
   isTreasureTrain: boolean;
-  variantTrainDetails: unknown | null;
+  variantTrainDetails: HypeTrainPinataDetails | null;
   pinataParentTrainID: string | null;
 }
 
@@ -814,7 +1050,12 @@ export interface HypeTrainProgressionEvent {
     is_large_event: boolean;
     is_boost_train: boolean;
     treasureTrainDetails: unknown | null;
-    variantTrainDetails: unknown | null;
+    variantTrainDetails: HypeTrainPinataDetails | null;
+    pinataHits?: {
+      displayName: string;
+      timestamp: string;
+      hitSize: string;
+    }[];
   };
 }
 
@@ -843,6 +1084,7 @@ export interface HypeTrainEndEvent {
     }[];
     shared_train_details: unknown | null;
     is_boost_train: boolean;
+    pinata_contributor_count?: number;
   };
 }
 
@@ -941,9 +1183,9 @@ export interface LeaderboardUpdateEvent {
  * 🔑 Topic: `onsite-notifications.<userId>` — the notification tray of the user.
  *
  * Other notification event types: `"delete-notification"`,
- * `"read-notifications"`, `"read-all-notifications"`, `"update-notification"`.
+ * `"read-notifications"`, `"update-notification"`.
  */
-export type OnSiteNotificationEvent = CreateNotificationEvent | UpdateSummaryEvent;
+export type OnSiteNotificationEvent = CreateNotificationEvent | UpdateSummaryEvent | ReadAllNotificationsEvent;
 
 /** A new onsite notification was created. */
 export interface CreateNotificationEvent {
@@ -971,10 +1213,22 @@ export interface CreateNotificationEvent {
       updated_at: string;
       read: boolean;
       display_type: "VIEWER" | (string & {});
-      category: "live" | (string & {});
+      category: "live" | "transactional" | (string & {});
+      data_blocks?: {
+        id: string;
+        type: "DATA_BLOCK_TYPE_TEXT" | "DATA_BLOCK_TYPE_IMAGE" | (string & {});
+        content: {
+          text_block?: {
+            body: string;
+          };
+          image_block?: {
+            url: string;
+          };
+        };
+      }[];
       is_mobile_only: boolean;
-      mobile_destination_type: "ChannelPage" | (string & {});
-      mobile_destination_key: string;
+      mobile_destination_type: "ChannelPage" | "DropsInventory" | (string & {});
+      mobile_destination_key?: string;
     };
     /** The notification stays in the tray. */
     persistent: boolean;
@@ -1010,6 +1264,15 @@ export interface UpdateSummaryEvent {
         }
       >;
     };
+  };
+}
+
+/** All notifications for a display type were marked as read. */
+export interface ReadAllNotificationsEvent {
+  type: "read-all-notifications";
+  data: {
+    display_type: "CREATOR" | "SAFETY" | "VIEWER" | (string & {});
+    summary: UpdateSummaryEvent["data"]["summary"];
   };
 }
 
@@ -1121,7 +1384,10 @@ export interface UpdateMessageEvent {
   type: "update-message";
   data: {
     id: string;
+    /** Unix time in seconds. */
     updated_at: number;
+    /** Unix time in seconds. */
+    ends_at: number;
   };
 }
 
@@ -1136,6 +1402,18 @@ export interface UnpinMessageEvent {
     };
     reason: "UNPIN" | (string & {});
   };
+}
+
+/**
+ * 🔓 Topic: `plusprogram-points-v1.<channelId>` — Partner Plus program points update.
+ *
+ * Payload omits the inner `type` discriminator.
+ */
+export interface PlusProgramPointsEvent {
+  type?: never;
+  /** ISO 8601 timestamp. */
+  timestamp: string;
+  points: number;
 }
 
 /** 🔓 Topic: `polls.<channelId>` — polls of the channel. */
@@ -1366,7 +1644,7 @@ export interface ShoutoutEvent {
  *
  * Other event types: `"updated_channel_chat_property"`.
  */
-export type StreamChatRoomEvent = ChatRichEmbedEvent | UpdatedRoomEvent;
+export type StreamChatRoomEvent = ChatRichEmbedEvent | ExtensionMessageEvent | UpdatedRoomEvent;
 
 /** A link in chat was expanded into a rich embed. */
 export interface ChatRichEmbedEvent {
@@ -1391,6 +1669,32 @@ export interface ChatRichEmbedEvent {
           type: "SOURCE" | "PORTRAIT" | (string & {});
         }[];
       };
+    };
+  };
+}
+
+/** An extension posted a message into chat. */
+export interface ExtensionMessageEvent {
+  type: "extension_message";
+  data: {
+    id: string;
+    /** ISO 8601 timestamp. */
+    sent_at: string;
+    content: {
+      text: string;
+      fragments: {
+        text: string;
+      }[];
+    };
+    sender: {
+      extension_client_id: string;
+      extension_version: string;
+      display_name: string;
+      chat_color: string;
+      badges: {
+        id: string;
+        version: string;
+      }[];
     };
   };
 }
@@ -1467,6 +1771,30 @@ export interface DropProgressEvent {
     /** `true` if the drop belongs to a sitewide campaign. */
     is_sitewide: boolean;
   };
+}
+
+/**
+ * 🔑 Topic: `user-promotion-activation.<userId>` — targeted commerce promotion activated for the user.
+ *
+ * Payload omits the inner `type` discriminator.
+ */
+export interface UserPromotionActivationEvent {
+  type?: never;
+  user_id: string;
+  channel_id: string;
+  promotion_id: string;
+  /** ISO 8601 expiry timestamp. */
+  expired_at: string;
+  discount_percent: number;
+  offer_ids_by_platform: {
+    ANDROID: string[];
+    IOS: string[];
+    WEB: string[];
+    [platform: string]: string[];
+  };
+  eligibility_filters: string[];
+  tplr_name: string;
+  min_quantity: number;
 }
 
 /**
@@ -1560,9 +1888,14 @@ export interface WatchStreakEvent {
 /** Union of every PubSub payload modelled in this file. */
 export type KnownPubSubEvent =
   | AdsEvent
+  | BitsExtTransactionEvent
+  | BitsRewardsCelebrationEvent
   | BroadcastSettingsUpdateEvent
   | CelebrationEvent
+  | ChannelExtEvent
   | ChannelSubGiftsEvent
+  | ChatroomsUserEvent
+  | CollaborationChannelEvent
   | CommunityPointsChannelEvent
   | CommunityPointsUserEvent
   | ContentClassificationLabelsEvent
@@ -1572,6 +1905,7 @@ export type KnownPubSubEvent =
   | LeaderboardEvent
   | OnSiteNotificationEvent
   | PinChatUpdatesEvent
+  | PlusProgramPointsEvent
   | PollEvent
   | PredictionEvent
   | PrivateCalloutEvent
@@ -1580,6 +1914,7 @@ export type KnownPubSubEvent =
   | ShoutoutEvent
   | StreamChatRoomEvent
   | UserDropEvent
+  | UserPromotionActivationEvent
   | VideoPlaybackByIdEvent
   | ViewerMilestonesEvent;
 
@@ -1691,7 +2026,7 @@ export type KnownDeviceTopics = [
   "ads", // 🔓 NONE | `<channelId>`
   "alert-settings-update", // 🔓 NONE | `<channelId>`
   "bits-campaigns-v1", // 🔓 NONE | `updates` (`bits-campaigns-v1.updates`)
-  "bits-ext-v1-transaction", // 🔓 NONE (not in Web client)
+  "bits-ext-v1-transaction", // 🔓 NONE
   "bits-pinata-channel-v1", // 🔓 NONE (not in Web client)
   "bits-rewards-celebration-v1", // 🔓 NONE | `<channelId>`
   "broadcast-settings-update", // 🔓 NONE | `<channelId>`
@@ -1789,12 +2124,15 @@ export type KnownChannelTopics = [
  * 🧩 Twitch Extension JWT topics.
  */
 export type KnownExtensionTopics = [
-  "channel-ext-v1", // 🧩 EXTENSION_JWT (not in Web client)
+  "channel-ext-v1", // 🧩 EXTENSION_JWT
 ];
 
 /** Any known topic prefix, regardless of its auth mode. */
 export type KnownTopic =
-  KnownUserTopics[number] | KnownDeviceTopics[number] | KnownChannelTopics[number] | KnownExtensionTopics[number];
+  | KnownUserTopics[number]
+  | KnownDeviceTopics[number]
+  | KnownChannelTopics[number]
+  | KnownExtensionTopics[number];
 
 // ============================================================================
 // Known PubSub Inner Event `type` Discriminators
@@ -1804,7 +2142,9 @@ export type KnownTopic =
  * Rewind video update statuses (`rewind-updates-v1`).
  */
 export type KnownRewindUpdateType =
-  "REWIND_UPDATE_VIDEO_AVAILABLE" | "REWIND_UPDATE_VIDEO_PRIVATE" | "REWIND_UPDATE_VIDEO_DELETED";
+  | "REWIND_UPDATE_VIDEO_AVAILABLE"
+  | "REWIND_UPDATE_VIDEO_PRIVATE"
+  | "REWIND_UPDATE_VIDEO_DELETED";
 
 /**
  * Complete union of known inner `type` values emitted across Twitch PubSub events.
