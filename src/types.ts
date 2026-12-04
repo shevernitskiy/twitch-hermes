@@ -81,7 +81,9 @@ export interface HermesMessageUnsubscribeResponse extends HermesMessageBase {
   parentId: string;
   unsubscribeResponse: {
     subscription: { id: string };
-    result: string;
+    result: "ok" | "error" | (string & {});
+    error?: string;
+    errorCode?: string;
   };
 }
 
@@ -320,14 +322,42 @@ export interface MysteryGiftPurchaseEvent {
   gift_to_live_followers: boolean;
 }
 
+/** 🔑 Topic: `chat_moderator_actions.<userId>.<channelId>` — chat moderation actions in a channel. */
+export type ChatModeratorActionsEvent = ModerationActionEvent;
+
+/** A moderation action performed in chat. */
+export interface ModerationActionEvent {
+  type: "moderation_action";
+  data: {
+    type: "chat_targeted_login_moderation" | (string & {});
+    moderation_action: "delete_notification" | (string & {});
+    args: string[];
+    msg_id: string;
+    target_user_id: string;
+    target_user_login: string;
+  };
+}
+
 /** 🔑 Topic: `chatrooms-user-v1.<userId>` — chatroom user notifications. */
-export type ChatroomsUserEvent = RefetchVideoTokenEvent;
+export type ChatroomsUserEvent = RefetchVideoTokenEvent | UserModerationActionEvent;
 
 /** The client should refresh the playback access token for the channel. */
 export interface RefetchVideoTokenEvent {
   type: "refetch_video_token";
   data: {
     channel_id: string;
+  };
+}
+
+/** A moderation action (e.g. warning) targeted at the authenticated user. */
+export interface UserModerationActionEvent {
+  type: "user_moderation_action";
+  data: {
+    action: "warn" | (string & {});
+    channel_id: string;
+    reason: string;
+    target_id: string;
+    id: string;
   };
 }
 
@@ -505,6 +535,9 @@ export interface AutomaticRewardRedeemedEvent {
             id: string;
             token: string;
           };
+        };
+        send_animated_message_metadata?: {
+          animation_id: string;
         };
       };
     };
@@ -1159,9 +1192,9 @@ export interface LeaderboardUpdateEvent {
     };
   };
   processed_at: number;
-  entry_old_rank: number;
+  entry_old_rank?: number;
   entry_new_rank: number;
-  entry_old_rank_context: {
+  entry_old_rank_context?: {
     rank: number;
     score: number;
     entry_key: string;
@@ -1516,7 +1549,7 @@ export interface PredictionEvent {
       } | null;
       outcomes: {
         id: string;
-        color: "BLUE" | "PINK";
+        color: "BLUE" | "PINK" | (string & {});
         title: string;
         total_points: number;
         total_users: number;
@@ -1773,6 +1806,22 @@ export interface DropProgressEvent {
   };
 }
 
+/** 🔑 Topic: `user-preferences-update-v1.<userId>` — user UI preference changes. */
+export interface UserPreferencesUpdateEvent {
+  type:
+    | "chat-ui-settings:accessibility:celebrations-enabled"
+    | "chat-ui-settings:accessibility:emote-animations-enabled"
+    | "chat-ui-settings:accessibility:gif-animations-enabled"
+    | "chat-ui-settings:accessibility:gifs-enabled"
+    | "chat-ui-settings:accessibility:readable-chat-colors-enabled"
+    | (string & {});
+  data: {
+    user_id: string;
+    setting_name: string;
+    new_value: boolean | unknown;
+  };
+}
+
 /**
  * 🔑 Topic: `user-promotion-activation.<userId>` — targeted commerce promotion activated for the user.
  *
@@ -1894,6 +1943,7 @@ export type KnownPubSubEvent =
   | CelebrationEvent
   | ChannelExtEvent
   | ChannelSubGiftsEvent
+  | ChatModeratorActionsEvent
   | ChatroomsUserEvent
   | CollaborationChannelEvent
   | CommunityPointsChannelEvent
@@ -1914,6 +1964,7 @@ export type KnownPubSubEvent =
   | ShoutoutEvent
   | StreamChatRoomEvent
   | UserDropEvent
+  | UserPreferencesUpdateEvent
   | UserPromotionActivationEvent
   | VideoPlaybackByIdEvent
   | ViewerMilestonesEvent;
@@ -2115,7 +2166,7 @@ export type KnownDeviceTopics = [
  */
 export type KnownChannelTopics = [
   "hype-train-events-v1", // 🔓 NONE
-  "hype-train-events-v1.rewards", // 🔓 NONE | `<id>`
+  "hype-train-events-v1.rewards", // 🔓 NONE | `<userId>`
   "hype-train-events-v2", // 🔓 NONE | `<channelId>`
   "user-gift-badge-events-v1", // 🔑 OAUTH (also in KnownUserTopics)
 ];
