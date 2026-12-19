@@ -390,7 +390,9 @@
       dirty = false;
       try {
         localStorage.removeItem(CATALOG_KEY);
-      } catch {}
+      } catch {
+        console.error("failed to remove");
+      }
     },
   };
   window.__hermes = api;

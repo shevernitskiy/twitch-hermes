@@ -265,8 +265,6 @@ const DEFAULT_HEADERS: Record<string, string> = {
 // Node (undici) and Bun accept `{ headers }` as the second argument; browsers/Deno treat it as `protocols`.
 type WebSocketCtor = new (url: string, init: { headers: Record<string, string> }) => WebSocket;
 
-let wsSupportsHeaders = true;
-
 function defaultCreateWebSocket(url: string, headers: Record<string, string>): WebSocket {
   // Node (undici) and Bun accept `{ headers }` as the 2nd argument;
   // browsers and Deno treat it as `protocols` and throw synchronously.

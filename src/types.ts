@@ -2180,10 +2180,7 @@ export type KnownExtensionTopics = [
 
 /** Any known topic prefix, regardless of its auth mode. */
 export type KnownTopic =
-  | KnownUserTopics[number]
-  | KnownDeviceTopics[number]
-  | KnownChannelTopics[number]
-  | KnownExtensionTopics[number];
+  KnownUserTopics[number] | KnownDeviceTopics[number] | KnownChannelTopics[number] | KnownExtensionTopics[number];
 
 // ============================================================================
 // Known PubSub Inner Event `type` Discriminators
@@ -2193,9 +2190,7 @@ export type KnownTopic =
  * Rewind video update statuses (`rewind-updates-v1`).
  */
 export type KnownRewindUpdateType =
-  | "REWIND_UPDATE_VIDEO_AVAILABLE"
-  | "REWIND_UPDATE_VIDEO_PRIVATE"
-  | "REWIND_UPDATE_VIDEO_DELETED";
+  "REWIND_UPDATE_VIDEO_AVAILABLE" | "REWIND_UPDATE_VIDEO_PRIVATE" | "REWIND_UPDATE_VIDEO_DELETED";
 
 /**
  * Complete union of known inner `type` values emitted across Twitch PubSub events.

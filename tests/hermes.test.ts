@@ -203,7 +203,7 @@ describe("dispatch", () => {
     const { client, sockets } = setup();
     const got: [number, string][] = [];
     client.onChannelEvent("video-playback-by-id", "100", (e, channelId) =>
-      // @ts-expect-error
+      // @ts-expect-error its neccesary
       got.push([e.viewers, channelId]),
     );
     client.start();
@@ -1216,7 +1216,7 @@ describe("defaultCreateWebSocket", () => {
 // ───────────────────────────── compile-time checks ─────────────────────────────
 // Never executed; `tsc` verifies the @ts-expect-error lines.
 
-export function typeChecks(): void {
+function typeChecks(): void {
   const c = new HermesWebSocket();
   const extensionSubscribe = {
     type: "subscribe",
@@ -1242,7 +1242,7 @@ export function typeChecks(): void {
   c.onUserEvent("community-points-user-v1", (e: { nope: 1 }) => void e);
 
   const off: () => void = c.onChannelEvent("video-playback-by-id", "1", (e, channelId) => {
-    // @ts-expect-error
+    // @ts-expect-error its neccesary
     const viewers: number = e.viewers;
     const id: string = channelId;
     void viewers;

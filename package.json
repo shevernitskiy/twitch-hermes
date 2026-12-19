@@ -3,6 +3,18 @@
   "version": "0.2.2",
   "private": false,
   "description": "Twitch Hermes websocket client",
+  "keywords": [
+    "client",
+    "hermes",
+    "library",
+    "pubsub",
+    "twitch",
+    "websocket"
+  ],
+  "homepage": "https://github.com/shevernitskiy/twitch-hermes#readme",
+  "bugs": {
+    "url": "https://github.com/shevernitskiy/twitch-hermes/issues"
+  },
   "license": "MIT",
   "author": "shevernitskiy",
   "repository": {
@@ -10,17 +22,19 @@
     "url": "https://github.com/shevernitskiy/twitch-hermes"
   },
   "type": "module",
+  "sideEffects": false,
   "module": "./src/hermes.ts",
   "scripts": {
     "format": "bun fmt",
     "typecheck": "bun check",
+    "lint": "bun lint --fix",
     "build:npm": "bun run scripts/build-npm.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "@types/node": "^26.6.6"
   },
-  "peerDependencies": {
-    "typescript": "^7"
+  "engines": {
+    "node": ">= 22"
   }
 }
