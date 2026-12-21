@@ -456,6 +456,7 @@ export interface CommunityPointsCustomReward {
   };
   should_redemptions_skip_request_queue: boolean;
   template_id: string | null;
+  power_up_type?: string | null;
   updated_for_indicator_at: string | null;
   max_per_user_per_stream: {
     is_enabled: boolean;
@@ -723,34 +724,41 @@ export interface ChannelCclsUpdatedEvent {
       | "SexualThemes"
       | "ViolentGraphic"
       | (string & {});
-    /** Localized label names keyed by locale, e.g. `{ en: "Gambling" }`. */
+    /** Localized label names keyed by BCP-47 locale, e.g. `{ "en-US": "Mature-rated game" }`. */
     localized_name: Record<string, string>;
   }[];
 }
 
-/**
- * 🔓 Topic: `creator-goals-events-v1.<channelId>` — creator goals.
- *
- * Other goal lifecycle event types: `"goal_created"`, `"goal_finished"`.
- */
-export type CreatorGoalsEvent = GoalUpdatedEvent | GoalAchievedEvent;
+/** 🔓 Topic: `creator-goals-events-v1.<channelId>` — creator goals. */
+export type CreatorGoalsEvent = GoalCreatedEvent | GoalUpdatedEvent | GoalAchievedEvent | GoalFinishedEvent;
+
+/** Shared state object for creator goal lifecycle events. */
+export interface CreatorGoal {
+  id: string;
+  contributionType: "FOLLOWERS" | "SUBS" | "NEW_SUBS" | (string & {});
+  state: "ACTIVE" | "FINISHED" | (string & {});
+  description: string;
+  currentContributions: number;
+  targetContributions: number;
+  progressBarAccentColor: string;
+  progressBarBackgroundColor: string;
+  createdAt: string;
+  shouldAutoIncrement: boolean | null;
+}
+
+/** A creator goal was created. */
+export interface GoalCreatedEvent {
+  type: "goal_created";
+  data: {
+    goal: CreatorGoal;
+  };
+}
 
 /** Progress of a creator goal changed. */
 export interface GoalUpdatedEvent {
   type: "goal_updated";
   data: {
-    goal: {
-      id: string;
-      contributionType: string;
-      state: string;
-      description: string;
-      currentContributions: number;
-      targetContributions: number;
-      progressBarAccentColor: string;
-      progressBarBackgroundColor: string;
-      createdAt: string;
-      shouldAutoIncrement: boolean;
-    };
+    goal: CreatorGoal;
     contributor: {
       displayName: string;
       isAnonymous: boolean;
@@ -763,19 +771,33 @@ export interface GoalUpdatedEvent {
 export interface GoalAchievedEvent {
   type: "goal_achieved";
   data: {
-    goal: {
-      id: string;
-      contributionType: string;
-      state: string;
-      description: string;
-      currentContributions: number;
-      targetContributions: number;
-      progressBarAccentColor: string;
-      progressBarBackgroundColor: string;
-      createdAt: string;
-      shouldAutoIncrement: boolean;
-    };
+    goal: CreatorGoal;
   };
+}
+
+/** A creator goal finished. */
+export interface GoalFinishedEvent {
+  type: "goal_finished";
+  data: {
+    goal: CreatorGoal;
+  };
+}
+
+/**
+ * 🔑 Topic: `follows.<userId>` — follow events of the authenticated user.
+ *
+ * Also emits `"user-unfollowed"` (payload not modelled).
+ */
+export type FollowsEvent = UserFollowedEvent;
+
+/** The authenticated user followed a channel. */
+export interface UserFollowedEvent {
+  type: "user-followed";
+  /** ISO 8601 timestamp. */
+  timestamp: string;
+  target_display_name: string;
+  target_username: string;
+  target_user_id: string;
 }
 
 /** 🔓 Topic: `guest-star-channel-v1.<channelId>` — Guest Star channel events. */
@@ -837,6 +859,7 @@ export interface HypeTrainRewardItem {
   token: string;
   /** ISO 8601 expiry date of the reward. */
   reward_end_date: string;
+  /** Duration of the reward, in nanoseconds (e.g. `86400000000000` for 24h). */
   reward_duration?: number;
   emote_group?: number;
 }
@@ -875,6 +898,14 @@ export interface HypeTrainCompactProgress {
   all_time_high_state: "NONE" | (string & {});
 }
 
+/** A single hit recorded during a Piñata Hype Train. */
+export interface HypeTrainPinataHit {
+  displayName: string;
+  /** ISO 8601 timestamp. */
+  timestamp: string;
+  hitSize: string;
+}
+
 /** Piñata variant details attached to Hype Train events. */
 export interface HypeTrainPinataDetails {
   __typename: "PinataTrainDetails" | (string & {});
@@ -886,6 +917,21 @@ export interface HypeTrainPinataDetails {
     token: string;
   };
 }
+
+/** Treasure Train discount details attached to Hype Train events. */
+export interface HypeTrainTreasureDetails {
+  __typename: string;
+  id?: string;
+  discountPercentage: number;
+  discountLevelThreshold: number;
+  status: string;
+  discount_percentage: number;
+  discount_level_threshold: number;
+  discount_status: string;
+}
+
+/** Variant details attached to Hype Train events (Piñata or Treasure Train). */
+export type HypeTrainVariantDetails = HypeTrainPinataDetails | HypeTrainTreasureDetails;
 
 /** Full Hype Train state, mirrored from Twitch's GraphQL model. */
 export interface HypeTrainExecution {
@@ -1003,7 +1049,8 @@ export interface HypeTrainExecution {
   }[];
   sharedHypeTrainDetails: unknown | null;
   isTreasureTrain: boolean;
-  variantTrainDetails: HypeTrainPinataDetails | null;
+  treasureTrainDetails?: HypeTrainTreasureDetails | null;
+  variantTrainDetails: HypeTrainVariantDetails | null;
   pinataParentTrainID: string | null;
 }
 
@@ -1024,8 +1071,9 @@ export interface HypeTrainApproachingEvent {
     expires_at: string;
     potential_rewards: HypeTrainPotentialReward[];
     is_treasure_train: boolean;
+    treasure_train_details?: unknown | null;
     is_boost_train: boolean;
-    hype_train_type: "regular" | (string & {});
+    hype_train_type: "REGULAR" | "regular" | (string & {});
   };
 }
 
@@ -1082,13 +1130,9 @@ export interface HypeTrainProgressionEvent {
     sharedProgress: unknown | null;
     is_large_event: boolean;
     is_boost_train: boolean;
-    treasureTrainDetails: unknown | null;
-    variantTrainDetails: HypeTrainPinataDetails | null;
-    pinataHits?: {
-      displayName: string;
-      timestamp: string;
-      hitSize: string;
-    }[];
+    treasureTrainDetails: HypeTrainTreasureDetails | null;
+    variantTrainDetails: HypeTrainVariantDetails | null;
+    pinataHits?: HypeTrainPinataHit[];
   };
 }
 
@@ -1100,11 +1144,13 @@ export interface HypeTrainEndEvent {
     /** Unix time in milliseconds. */
     ended_at: number;
     ending_reason: "COMPLETED" | "EXPIRED" | (string & {});
-    participation_totals: {
-      source: "SUBS" | "BITS" | "EXPLICIT_PURCHASE" | (string & {});
-      action: string;
-      quantity: number;
-    }[];
+    participation_totals:
+      | {
+          source: "SUBS" | "BITS" | "EXPLICIT_PURCHASE" | (string & {});
+          action: string;
+          quantity: number;
+        }[]
+      | null;
     rewards: {
       __typename: "HypeTrainEmoteReward";
       id: string;
@@ -1118,6 +1164,29 @@ export interface HypeTrainEndEvent {
     shared_train_details: unknown | null;
     is_boost_train: boolean;
     pinata_contributor_count?: number;
+    breaking_hit?: HypeTrainPinataHit;
+    breaking_contributor_count?: number;
+    mvp?: {
+      id: string;
+      login: string;
+      display_name: string;
+      profile_image_url: string;
+    };
+    pinata_drop_code?: boolean;
+  };
+}
+
+/** 🔓 Topic: `hype-train-events-v1.rewards.<userId>` — Hype Train rewards unlocked for a user. */
+export interface HypeTrainRewardsEvent {
+  type: "hype-train-rewards";
+  data: {
+    hype_train_id: string;
+    channel_id: string;
+    completed_level: number;
+    rewards: HypeTrainRewardItem[];
+    is_golden_kappa_train: boolean;
+    specialty_type: "pinata" | (string & {});
+    is_boost_train: boolean;
   };
 }
 
@@ -1215,10 +1284,10 @@ export interface LeaderboardUpdateEvent {
 /**
  * 🔑 Topic: `onsite-notifications.<userId>` — the notification tray of the user.
  *
- * Other notification event types: `"delete-notification"`,
- * `"read-notifications"`, `"update-notification"`.
+ * Other notification event types: `"delete-notification"`, `"update-notification"`.
  */
-export type OnSiteNotificationEvent = CreateNotificationEvent | UpdateSummaryEvent | ReadAllNotificationsEvent;
+export type OnSiteNotificationEvent =
+  CreateNotificationEvent | UpdateSummaryEvent | ReadNotificationsEvent | ReadAllNotificationsEvent;
 
 /** A new onsite notification was created. */
 export interface CreateNotificationEvent {
@@ -1240,13 +1309,13 @@ export interface CreateNotificationEvent {
         url: string;
         modal_id: string;
         body: string;
-        label: "CTA" | (string & {});
+        label: "CTA" | "primary-button-cta" | (string & {});
       }[];
       created_at: string;
       updated_at: string;
       read: boolean;
       display_type: "VIEWER" | (string & {});
-      category: "live" | "transactional" | (string & {});
+      category: "live" | "transactional" | "watch_streaks" | (string & {});
       data_blocks?: {
         id: string;
         type: "DATA_BLOCK_TYPE_TEXT" | "DATA_BLOCK_TYPE_IMAGE" | (string & {});
@@ -1260,7 +1329,7 @@ export interface CreateNotificationEvent {
         };
       }[];
       is_mobile_only: boolean;
-      mobile_destination_type: "ChannelPage" | "DropsInventory" | (string & {});
+      mobile_destination_type: "ChannelPage" | "DropsInventory" | "WatchStreakRescue" | (string & {});
       mobile_destination_key?: string;
     };
     /** The notification stays in the tray. */
@@ -1297,6 +1366,16 @@ export interface UpdateSummaryEvent {
         }
       >;
     };
+  };
+}
+
+/** Selected onsite notifications were marked as read. */
+export interface ReadNotificationsEvent {
+  type: "read-notifications";
+  data: {
+    notification_ids: string[];
+    display_type: "CREATOR" | "SAFETY" | "VIEWER" | (string & {});
+    summary: UpdateSummaryEvent["data"]["summary"];
   };
 }
 
@@ -1374,6 +1453,7 @@ export interface PinMessageEvent {
       id: string;
       sender: {
         id: string;
+        login?: string;
         display_name: string;
         badges: {
           id: string;
@@ -1396,6 +1476,7 @@ export interface PinMessageEvent {
       id: string;
       sender: {
         id: string;
+        login?: string;
         display_name: string;
       };
       content: {
@@ -1478,6 +1559,7 @@ export interface PollEvent {
         };
       };
       status: "ACTIVE" | "COMPLETED" | "TERMINATED" | "ARCHIVED" | "MODERATED" | "INVALID";
+      poll_type: "STANDARD" | (string & {});
       choices: {
         choice_id: string;
         title: string;
@@ -1486,6 +1568,7 @@ export interface PollEvent {
           bits: number;
           channel_points: number;
           base: number;
+          granted: number;
         };
         tokens: {
           bits: number;
@@ -1498,13 +1581,14 @@ export interface PollEvent {
         bits: number;
         channel_points: number;
         base: number;
+        granted: number;
       };
       tokens: {
         bits: number;
         channel_points: number;
       };
       total_voters: number;
-      /** Time left until the prediction locks. */
+      /** Time left until the poll ends, in milliseconds. */
       remaining_duration_milliseconds: number;
       top_contributor: null | unknown;
       top_bits_contributor: null | unknown;
@@ -1609,6 +1693,41 @@ export interface SendPrivateCalloutEvent {
   };
 }
 
+/** 🔓 Topic: `promo-train-events-v1.<channelId>` — promotional train progress events (auth unverified without token). */
+export type PromoTrainEvent = PromoTrainProgressEvent;
+
+/** Someone contributed points to a promotional train. */
+export interface PromoTrainProgressEvent {
+  type: "progress";
+  data: {
+    id: string;
+    /** ISO 8601 timestamp. */
+    expiresAt: string;
+    sequenceId: number;
+    progress: {
+      level: {
+        value: number;
+        goal: number;
+      };
+      /** Progress towards the current level, in points. */
+      value: number;
+      /** Points needed for the current level. */
+      goal: number;
+      /** Total points of the promo train. */
+      total: number;
+    };
+    userId: string;
+    userLogin: string;
+    userDisplayName: string;
+    userProfileImageUrl: string;
+    action: string;
+    source: "SUBS" | "BITS" | "EXPLICIT_PURCHASE" | (string & {});
+    quantity: number;
+    userTotal: number;
+    optedOut: boolean;
+  };
+}
+
 /**
  * 🔓 Topic: `raid.<channelId>` — raids into and out of the channel.
  *
@@ -1696,11 +1815,14 @@ export interface ChatRichEmbedEvent {
         id: string;
         broadcaster_id: string;
         curator_id: string;
-        assets: {
-          thumbnail_url: string;
-          aspect_ratio: number;
-          type: "SOURCE" | "PORTRAIT" | (string & {});
-        }[];
+        assets:
+          | {
+              thumbnail_url: string;
+              aspect_ratio: number;
+              type: "SOURCE" | "PORTRAIT" | (string & {});
+            }[]
+          | null;
+        error_code?: string;
       };
     };
   };
@@ -1774,9 +1896,30 @@ export interface UpdatedRoomEvent {
         restrict_chat_based_on_account_age: boolean;
         restrict_chat_based_on_account_age_in_minutes: number;
       };
-      rules: string[];
+      rules: string[] | null;
     };
   };
+}
+
+/**
+ * 🔓 Topic: `upload-v2.<id>` — upload post-processing and validation status.
+ *
+ * Payload omits the inner `type` discriminator.
+ */
+export interface UploadV2Event {
+  type?: never;
+  UploadID: string;
+  Status: "POSTPROCESS_COMPLETE" | (string & {});
+  UploadSize: number;
+  ValidationResults: {
+    Status: "SUCCEEDED" | (string & {});
+    Severity: string;
+    ValidationType: "FILE_SIZE" | "FILE_FORMAT" | (string & {});
+    Metadata: {
+      ImageScanningResponse: string;
+      ReportReasons: unknown | null;
+    };
+  }[];
 }
 
 /**
@@ -1803,6 +1946,46 @@ export interface DropProgressEvent {
     progress_type: "minutes_watched" | (string & {});
     /** `true` if the drop belongs to a sitewide campaign. */
     is_sitewide: boolean;
+  };
+}
+
+/**
+ * 🔑 Topic: `user-emote-entitlements-v1.<userId>` — emote entitlements granted to or updated for the user.
+ *
+ * Payload omits the inner `type` discriminator.
+ */
+export interface UserEmoteEntitlementsEvent {
+  type?: never;
+  userId: string;
+  action: "GRANT" | (string & {});
+  emoteSets: {
+    id: string;
+    owner: {
+      id: string;
+      login: string;
+      displayName: string;
+    };
+    emotes: {
+      id: string;
+      token: string;
+      assetType: "ANIMATED" | (string & {});
+      setID: string;
+      type: "HYPE_TRAIN" | (string & {});
+    }[];
+    assetType: "ANIMATED" | (string & {});
+  }[];
+}
+
+/** 🔑 Topic: `user-moderation-notifications.<userId>.<channelId>` — user-facing AutoMod notifications. */
+export type UserModerationNotificationsEvent = AutomodCaughtMessageEvent;
+
+/** A message sent by the user was caught by AutoMod. */
+export interface AutomodCaughtMessageEvent {
+  type: "automod_caught_message";
+  data: {
+    message_id: string;
+    status: "PENDING" | (string & {});
+    caught_message_reason: "AutoModCaughtMessageReason" | (string & {});
   };
 }
 
@@ -1934,6 +2117,70 @@ export interface WatchStreakEvent {
   };
 }
 
+/**
+ * 🔑 Topic: `whispers.<userId>` — whisper messages and thread state updates.
+ *
+ * Also emits `"whisper_received"`, `"whisper_edited"`, `"whisper_deleted"`, `"threads"`
+ * (payloads not modelled).
+ */
+export type WhispersEvent = WhisperSentEvent | WhisperThreadEvent;
+
+/** Whisper message payload shared by `data` and `data_object`. */
+export interface WhisperMessageData {
+  message_id: string;
+  id: number;
+  thread_id: string;
+  body: string;
+  /** Unix time in seconds. */
+  sent_ts: number;
+  from_id: number;
+  tags: {
+    login: string;
+    display_name: string;
+    color: string;
+    emotes: unknown[];
+    badges: {
+      id: string;
+      version: string;
+    }[];
+  };
+  recipient: {
+    id: number;
+    username: string;
+    display_name: string;
+    color: string;
+  };
+  nonce: string;
+}
+
+/** A whisper was sent by the authenticated user. */
+export interface WhisperSentEvent {
+  type: "whisper_sent";
+  data: WhisperMessageData;
+  data_object: WhisperMessageData;
+}
+
+/** Whisper thread metadata shared by `data` and `data_object`. */
+export interface WhisperThreadData {
+  id: string;
+  last_read: number;
+  archived: boolean;
+  muted: boolean;
+  spam_info: {
+    likelihood: "low" | (string & {});
+    last_marked_not_spam: number;
+  };
+  /** ISO 8601 timestamp. */
+  whitelisted_until: string;
+}
+
+/** Metadata of a whisper thread changed. */
+export interface WhisperThreadEvent {
+  type: "thread";
+  data: WhisperThreadData;
+  data_object: WhisperThreadData;
+}
+
 /** Union of every PubSub payload modelled in this file. */
 export type KnownPubSubEvent =
   | AdsEvent
@@ -1950,8 +2197,10 @@ export type KnownPubSubEvent =
   | CommunityPointsUserEvent
   | ContentClassificationLabelsEvent
   | CreatorGoalsEvent
+  | FollowsEvent
   | GuestStarChannelEvent
   | HypeTrainEvent
+  | HypeTrainRewardsEvent
   | LeaderboardEvent
   | OnSiteNotificationEvent
   | PinChatUpdatesEvent
@@ -1959,15 +2208,20 @@ export type KnownPubSubEvent =
   | PollEvent
   | PredictionEvent
   | PrivateCalloutEvent
+  | PromoTrainEvent
   | RaidUpdateV2Event
   | RaidGoV2Event
   | ShoutoutEvent
   | StreamChatRoomEvent
+  | UploadV2Event
   | UserDropEvent
+  | UserEmoteEntitlementsEvent
+  | UserModerationNotificationsEvent
   | UserPreferencesUpdateEvent
   | UserPromotionActivationEvent
   | VideoPlaybackByIdEvent
-  | ViewerMilestonesEvent;
+  | ViewerMilestonesEvent
+  | WhispersEvent;
 
 // ============================================================================
 // Known PubSub Topics (with Auth Requirements & Key Formats)
@@ -1990,7 +2244,7 @@ export type KnownUserTopics = [
   "activity-feed-broadcaster-v2", // 🔑 OAUTH | `<id>.<id>`
   "ads-manager", // 🔑 OAUTH | `<id1>.<id2>`
   "automod-levels-modification", // 🔑 OAUTH | `<id1>.<id2>`
-  "automod-queue", // 🔑 OAUTH | `<id1>.<id2>`
+  "automod-queue", // 🔑 OAUTH | `<userId>.<channelId>`
   "badge_update", // 🔑 OAUTH (not in Web client)
   "bits-ext-v1-user-transaction", // 🔑 OAUTH | `<userId>.<channelId>-<extensionId>`
   "challenge-condition-participants", // 🔑 OAUTH (not in Web client)
@@ -2000,10 +2254,10 @@ export type KnownUserTopics = [
   "channel-chat-highlights", // 🔑 OAUTH | `<id1>.<id2>`
   "channel-points-channel-v1", // 🔑 OAUTH (not in Web client; Web uses community-points-channel-v1)
   "channel-subscribe-events-v1", // 🔑 OAUTH
-  "channel-unban-requests", // 🔑 OAUTH | `<id1>.<id2>`
+  "channel-unban-requests", // 🔑 OAUTH | `<userId>.<channelId>`
   "chat_moderator_actions", // 🔑 OAUTH | `<userId>.<channelId>`
   "chatrooms-user-v1", // 🔑 OAUTH | `<userId>`
-  "collaboration-status-user-update", // 🔑 OAUTH | `<id1>.<id2>`
+  "collaboration-status-user-update", // 🔑 OAUTH | `<userId>.<channelId>`
   "collaboration-user-v1", // 🔑 OAUTH | `<userId>`
   "community-moments-user-v1", // 🔑 OAUTH
   "community-points-broadcaster-v1", // 🔑 OAUTH
@@ -2021,7 +2275,7 @@ export type KnownUserTopics = [
   "guest-star-user-v1", // 🔑 OAUTH | `<userId>`
   "host-train-ballot-v1", // 🔑 OAUTH | `<userId>`
   "invite-links-broadcaster-v1", // 🔑 OAUTH | `<id>`
-  "low-trust-users", // 🔑 OAUTH | `<id1>.<id2>`
+  "low-trust-users", // 🔑 OAUTH | `<userId>.<channelId>`
   "moderator-actions", // 🔑 OAUTH | `<id1>.<id2>`
   "onsite-notifications", // 🔑 OAUTH | `<userId>`
   "payout-onboarding-events", // 🔑 OAUTH | `<userId>`
@@ -2053,15 +2307,15 @@ export type KnownUserTopics = [
   "user-emote-entitlements-v1", // 🔑 OAUTH | `<userId>`
   "user-extensionpurchase-events", // 🔑 OAUTH (not in Web client)
   "user-gift-badge-events-v1", // 🔑 OAUTH
-  "user-moderation-notifications", // 🔑 OAUTH | `<id1>.<id2>`
+  "user-moderation-notifications", // 🔑 OAUTH | `<userId>.<channelId>`
   "user-preferences-update-v1", // 🔑 OAUTH | `<userId>`
   "user-promotion-activation", // 🔑 OAUTH | `<userId>`
   "user-properties-update", // 🔑 OAUTH | `<userId>`
   "user-subscribe-events-v1", // 🔑 OAUTH | `<userId>`
-  "user-unban-requests", // 🔑 OAUTH | `<id1>.<id2>`
+  "user-unban-requests", // 🔑 OAUTH | `<userId>.<channelId>`
   "video-thumbnail-processing", // 🔑 OAUTH | `<videoId>`
   "viewer-milestones", // 🔑 OAUTH | `<userId>` or `<userId>.<channelId>`
-  "weekly-rewards", // 🔑 OAUTH | `<id1>.<id2>`
+  "weekly-rewards", // 🔑 OAUTH | `<userId>.<channelId>`
   "whispers", // 🔑 OAUTH | `<userId>`
 ];
 
@@ -2133,6 +2387,7 @@ export type KnownDeviceTopics = [
   "polls", // 🔓 NONE | `<channelId>`
   "predictions-channel-v1", // 🔓 NONE | `<channelId>`
   "predictions-moderator-v1", // 🔓 NONE | `<channelId>`
+  "promo-train-events-v1", // 🔓 NONE | `<channelId>` (auth unverified without token)
   "pubsubtest", // 🔓 NONE (not in Web client)
   "pv-watch-party-events", // 🔓 NONE (not in Web client)
   "qna-channel-v1", // 🔓 NONE (not in Web client)

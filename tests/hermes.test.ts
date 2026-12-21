@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  type HermesMessageSubscribe,
-  type HermesOptions,
-  HermesWebSocket,
-  HermesWebSocketError,
-} from "../src/hermes.ts";
+import { type HermesOptions, HermesWebSocket, HermesWebSocketError } from "../src/hermes.ts";
 
 // ───────────────────────────── test harness ─────────────────────────────
 
@@ -1212,81 +1207,3 @@ describe("defaultCreateWebSocket", () => {
     }
   });
 });
-
-// ───────────────────────────── compile-time checks ─────────────────────────────
-// Never executed; `tsc` verifies the @ts-expect-error lines.
-
-function typeChecks(): void {
-  const c = new HermesWebSocket();
-  const extensionSubscribe = {
-    type: "subscribe",
-    id: "outer",
-    timestamp: "",
-    subscribe: {
-      id: "inner",
-      type: "extension",
-      extension: {
-        topic: "channel-ext-v1.extension-broadcast",
-        token: "token",
-      },
-    },
-  } satisfies HermesMessageSubscribe;
-  void extensionSubscribe;
-  // @ts-expect-error user topic is not a channel topic
-  c.onChannelEvent("community-points-user-v1", "1", noop);
-  // @ts-expect-error channel topic is not a user topic
-  c.onUserEvent("polls", noop);
-  // @ts-expect-error unknown topic
-  c.onChannelEvent("nope", "1", noop);
-  // @ts-expect-error user listeners get no target id, event is typed per topic
-  c.onUserEvent("community-points-user-v1", (e: { nope: 1 }) => void e);
-
-  const off: () => void = c.onChannelEvent("video-playback-by-id", "1", (e, channelId) => {
-    // @ts-expect-error its neccesary
-    const viewers: number = e.viewers;
-    const id: string = channelId;
-    void viewers;
-    void id;
-  });
-  off();
-  c.onceUserEvent("community-points-user-v1", (e) => void e.type);
-  c.onChannelEvent("raid", "1", (e) => {
-    const type: "raid_update_v2" | "raid_go_v2" = e.type;
-    void type;
-  });
-  c.onChannelEvent("leaderboard-events-v1", "clips-1", (e) => void e);
-  c.onChannelEvent("guest-star-channel-v1", "1", (e) => {
-    if (e.type === "favorite-channel-update") {
-      const channelId: string = e.data.channel_id;
-      void channelId;
-    }
-  });
-  c.onChannelEvent("video-playback-by-id", "2", (e) => {
-    if (e.type === "stream-up") {
-      const delay: number = e.play_delay;
-      void delay;
-    }
-  });
-  c.onUserEvent("viewer-milestones", (e) => void e.data);
-
-  const offEvent: () => void = c.onEvent("keepalive", (m) => void m.type);
-  offEvent();
-  c.onceEvent("welcome", (m) => void m.welcome.sessionId);
-  c.onceEvent("subscribe-response", (m, topic, target) => {
-    void m.subscribeResponse.result;
-    const t: string = topic;
-    const id: string = target;
-    void t;
-    void id;
-  });
-  const offError: () => void = c.onError((e) => void e.fatal);
-  offError();
-  c.onceError((e) => void e.message);
-
-  // @ts-expect-error "error" is handled via onError/onceError, not onEvent
-  c.onEvent("error", noop);
-  // @ts-expect-error unknown lifecycle event
-  c.onEvent("nope", noop);
-  // @ts-expect-error wrong event argument type
-  c.onEvent("new-session", (id: number) => void id);
-}

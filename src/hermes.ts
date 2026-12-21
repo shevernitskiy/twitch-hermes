@@ -1,12 +1,16 @@
 import type {
   AdsEvent,
+  BitsRewardsCelebrationEvent,
   BroadcastSettingsUpdateEvent,
   CelebrationEvent,
   ChannelSubGiftsEvent,
+  ChatroomsUserEvent,
+  CollaborationChannelEvent,
   CommunityPointsChannelEvent,
   CommunityPointsUserEvent,
   ContentClassificationLabelsEvent,
   CreatorGoalsEvent,
+  FollowsEvent,
   GuestStarChannelEvent,
   HermesMessage,
   HermesMessageAuthenticateResponse,
@@ -18,19 +22,26 @@ import type {
   HermesMessageUnsubscribeResponse,
   HermesMessageWelcome,
   HypeTrainEvent,
+  HypeTrainRewardsEvent,
   LeaderboardEvent,
   OnSiteNotificationEvent,
   PinChatUpdatesEvent,
+  PlusProgramPointsEvent,
   PollEvent,
   PredictionEvent,
   PrivateCalloutEvent,
+  PromoTrainEvent,
   RaidGoV2Event,
   RaidUpdateV2Event,
   ShoutoutEvent,
   StreamChatRoomEvent,
   UserDropEvent,
+  UserEmoteEntitlementsEvent,
+  UserPreferencesUpdateEvent,
+  UserPromotionActivationEvent,
   VideoPlaybackByIdEvent,
   ViewerMilestonesEvent,
+  WhispersEvent,
 } from "./types.ts";
 
 export type * from "./types.ts";
@@ -42,12 +53,15 @@ export type * from "./types.ts";
 /**
  * 🔓 Channel topics. Subscribed as `<topic>.<channelId>`, no token required.
  *
- * `leaderboard-events-v1` is the exception: its key is a subtopic
- * (`clips-<channelId>`, `sub-gifts-sent-<channelId>-<unit>`), not a bare channel id.
+ * Exceptions:
+ * - `leaderboard-events-v1` takes a subtopic (`clips-<channelId>`, `sub-gifts-sent-<channelId>-<unit>`).
+ * - `hype-train-events-v1.rewards` takes a `<userId>`.
  */
 export interface ChannelTopics {
   /** Mid-roll ad breaks. Also emits `ads-schedule-update`. */
   "ads": AdsEvent;
+  /** Bits automatic reward celebrations. */
+  "bits-rewards-celebration-v1": BitsRewardsCelebrationEvent;
   /** Stream title, game and live status. */
   "broadcast-settings-update": BroadcastSettingsUpdateEvent;
   /** Alert-set celebrations. Also emits `celebrations_message`. */
@@ -56,23 +70,31 @@ export interface ChannelTopics {
   "channel-drop-events": unknown;
   /** Community gift subscriptions. Also emits `gift-event`. */
   "channel-sub-gifts-v1": ChannelSubGiftsEvent;
+  /** Stream Together collaboration group lifecycle. */
+  "collaboration-channel-v1": CollaborationChannelEvent;
   /** Channel Points as seen by viewers. */
   "community-points-channel-v1": CommunityPointsChannelEvent;
   /** Content classification labels. */
   "content-classification-labels-v1": ContentClassificationLabelsEvent;
-  /** Creator goals. Also emits `goal_created`, `goal_achieved`, `goal_finished`. */
+  /** Creator goals. */
   "creator-goals-events-v1": CreatorGoalsEvent;
   "guest-star-channel-v1": GuestStarChannelEvent;
+  /** Hype Train rewards unlocked for a user. Key is `<userId>`, not `<channelId>`. */
+  "hype-train-events-v1.rewards": HypeTrainRewardsEvent;
   /** Hype Train lifecycle. */
   "hype-train-events-v2": HypeTrainEvent;
   /** Clips, gift subs and bits leaderboards. Key is a subtopic, e.g. `clips-<channelId>`. */
   "leaderboard-events-v1": LeaderboardEvent;
   /** Pinned chat messages. */
   "pinned-chat-updates-v1": PinChatUpdatesEvent;
+  /** Partner Plus program points update. */
+  "plusprogram-points-v1": PlusProgramPointsEvent;
   /** Polls of the channel. */
   "polls": PollEvent;
   /** Channel predictions. */
   "predictions-channel-v1": PredictionEvent;
+  /** Promotional train progress events (auth unverified without token). */
+  "promo-train-events-v1": PromoTrainEvent;
   /** Raids into and out of the channel. */
   "raid": RaidUpdateV2Event | RaidGoV2Event;
   /** Shoutouts created in the channel. */
@@ -89,8 +111,12 @@ export interface ChannelTopics {
  * The userId is taken from `options.auth.userId`, so one client serves one user.
  */
 export interface UserTopics {
+  /** Chatroom user notifications (playback token refresh, warnings). */
+  "chatrooms-user-v1": ChatroomsUserEvent;
   /** Channel Points, goals and rewards of the user. */
   "community-points-user-v1": CommunityPointsUserEvent;
+  /** Follow events of the user. Also emits `user-unfollowed`. */
+  "follows": FollowsEvent;
   /** Onsite notification tray and unread counters. */
   "onsite-notifications": OnSiteNotificationEvent;
   /** Predictions the user took part in. Payload is not modelled yet. */
@@ -99,8 +125,16 @@ export interface UserTopics {
   "private-callout": PrivateCalloutEvent;
   /** Drops campaigns of the user. */
   "user-drop-events": UserDropEvent;
+  /** Emote entitlements granted to or updated for the user. */
+  "user-emote-entitlements-v1": UserEmoteEntitlementsEvent;
+  /** User UI preference changes. */
+  "user-preferences-update-v1": UserPreferencesUpdateEvent;
+  /** Targeted commerce promotion activated for the user. */
+  "user-promotion-activation": UserPromotionActivationEvent;
   /** Watch streaks and viewer milestones. */
   "viewer-milestones": ViewerMilestonesEvent;
+  /** Whisper messages and thread metadata updates. */
+  "whispers": WhispersEvent;
 }
 
 // ───────────────────────────── messages ─────────────────────────────
@@ -378,8 +412,9 @@ export class HermesWebSocket {
    * The first listener for a (topic, channelId) pair creates the wire subscription,
    * the last one removed drops it. Safe to call before or after `start()`.
    *
-   * `leaderboard-events-v1` takes a subtopic instead of a channel id,
-   * e.g. `onChannelEvent("leaderboard-events-v1", "clips-123", handler)`.
+   * Exceptions: `leaderboard-events-v1` takes a subtopic
+   * (e.g. `onChannelEvent("leaderboard-events-v1", "clips-123", handler)`), and
+   * `hype-train-events-v1.rewards` takes a user id.
    */
   onChannelEvent<K extends keyof ChannelTopics>(topic: K, channelId: string, handler: ChannelHandler<K>): Unsubscribe {
     return this.addHandler(topic, channelId, handler as unknown as Handler, false);
