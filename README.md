@@ -48,11 +48,13 @@ type declarations.
 - [x] Channel Points (channel + user)
 - [x] Predictions (channel)
 - [x] Polls, raids, shoutouts, pinned chat
-- [x] Hype Train, creator goals, celebrations
-- [x] Video playback, ads, stream settings
-- [x] Onsite notifications, drops, milestones
-- [x] Leaderboards, gift subs, content labels
-- [ ] Whispers, AutoMod, unban requests (topics known, payloads not modelled)
+- [x] Hype Train (`v2` + `v1.rewards`), Promo Train, creator goals, celebrations
+- [x] Video playback, ads, stream settings, Partner Plus points
+- [x] Collaborations, Guest Star, chatroom settings & user events
+- [x] Onsite notifications, drops, milestones, follows, UI preferences, promotions
+- [x] Leaderboards, gift subs, content labels, emote entitlements
+- [x] Whispers (`whisper_sent`, `thread`)
+- [ ] AutoMod queue, unban requests, chat moderator actions (composite `<userId>.<channelId>` keys; `moderation_action` and `automod_caught_message` types live in `src/types.ts`)
 
 ---
 
@@ -186,19 +188,19 @@ const hermes = new HermesWebSocket({
 
 ### Methods
 
-| Method                                        | Returns       | Description                                                                                             |
-| --------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
-| `onChannelEvent(topic, channelId, handler)`   | `Unsubscribe` | Listen to a 🔓 channel topic. `channelId` is appended to the topic; for leaderboards pass the subtopic. |
-| `onceChannelEvent(topic, channelId, handler)` | `Unsubscribe` | Same, but removed after the first event.                                                                |
-| `onUserEvent(topic, handler)`                 | `Unsubscribe` | Listen to a 🔑 topic of `auth.userId`. Throws `HermesWebSocketError` without `auth`.                    |
-| `onceUserEvent(topic, handler)`               | `Unsubscribe` | Same, but removed after the first event.                                                                |
-| `onEvent(event, handler)`                     | `Unsubscribe` | Listen to a lifecycle or diagnostics event.                                                             |
-| `onceEvent(event, handler)`                   | `Unsubscribe` | Same, but removed after the first event.                                                                |
-| `onError(handler)`                            | `Unsubscribe` | Listen to client errors. Without a listener, errors are logged via `log`.                               |
-| `onceError(handler)`                          | `Unsubscribe` | Same, but removed after the first error.                                                                |
-| `start()`                                     | `this`        | Opens the connection. Needs at least one listener, otherwise throws `HermesWebSocketError`.             |
-| `stop()`                                      | `void`        | Closes the socket, cancels reconnects, keeps listeners for a later `start()`.                           |
-| `connected`                                   | `boolean`     | `true` while the socket is running or soft-reconnecting.                                                |
+| Method                                        | Returns       | Description                                                                                                                                                      |
+| --------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onChannelEvent(topic, channelId, handler)`   | `Unsubscribe` | Listen to a 🔓 channel topic. `channelId` is appended to the topic; pass a subtopic for `leaderboard-events-v1` or a user id for `hype-train-events-v1.rewards`. |
+| `onceChannelEvent(topic, channelId, handler)` | `Unsubscribe` | Same, but removed after the first event.                                                                                                                         |
+| `onUserEvent(topic, handler)`                 | `Unsubscribe` | Listen to a 🔑 topic of `auth.userId`. Throws `HermesWebSocketError` without `auth`.                                                                             |
+| `onceUserEvent(topic, handler)`               | `Unsubscribe` | Same, but removed after the first event.                                                                                                                         |
+| `onEvent(event, handler)`                     | `Unsubscribe` | Listen to a lifecycle or diagnostics event.                                                                                                                      |
+| `onceEvent(event, handler)`                   | `Unsubscribe` | Same, but removed after the first event.                                                                                                                         |
+| `onError(handler)`                            | `Unsubscribe` | Listen to client errors. Without a listener, errors are logged via `log`.                                                                                        |
+| `onceError(handler)`                          | `Unsubscribe` | Same, but removed after the first error.                                                                                                                         |
+| `start()`                                     | `this`        | Opens the connection. Needs at least one listener, otherwise throws `HermesWebSocketError`.                                                                      |
+| `stop()`                                      | `void`        | Closes the socket, cancels reconnects, keeps listeners for a later `start()`.                                                                                    |
+| `connected`                                   | `boolean`     | `true` while the socket is running or soft-reconnecting.                                                                                                         |
 
 Every subscription method returns an idempotent `Unsubscribe` function: repeated calls do nothing, and for topic
 subscriptions a stale disposer cannot remove a newer subscription for the same topic.
@@ -235,55 +237,73 @@ A topic is `<prefix>.<key>`. `onChannelEvent("polls", "600513126")` subscribes t
 
 ### Topic map
 
-✅ means the payload is typed. An empty cell means the event reaches the handler as `unknown` (the event names are
-still listed where they are known).
+✅ means the payload is typed in `src/types.ts`. An empty cell means the event reaches the handler as `unknown` (the
+event names are still listed where they are known). Topics marked _not in `ChannelTopics`_ / _not in `UserTopics`_ are
+typed in `src/types.ts` but not exposed in the client's topic map yet.
 
-| Topic                              | Key               | Auth | Payload                                 | Emits                                                                                            |
-| ---------------------------------- | ----------------- | ---- | --------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `ads`                              | channel id        | 🔓   | ✅ `AdsEvent`                           | `midroll_request`, `ads-schedule-update`                                                         |
-| `automod-queue`                    | user id + channel | 🔑   |                                         | not modelled                                                                                     |
-| `broadcast-settings-update`        | channel id        | 🔓   | ✅ `BroadcastSettingsUpdateEvent`       | `broadcast_settings_update`                                                                      |
-| `celebration-events-v1`            | channel id        | 🔓   | ✅ `CelebrationEvent`                   | `alert_sets_celebration`, `celebrations_message`                                                 |
-| `channel-bits-events-v1`           | user id           | 🔑   |                                         | not modelled                                                                                     |
-| `channel-bits-events-v2`           | user id           | 🔑   |                                         | not modelled                                                                                     |
-| `channel-drop-events`              | channel id        | 🔓   |                                         | not modelled                                                                                     |
-| `channel-ext-v1`                   | extension id      | 🧩   |                                         | not modelled, not supported by the client                                                        |
-| `channel-sub-gifts-v1`             | channel id        | 🔓   | ✅ `ChannelSubGiftsEvent`               | `mystery-gift-purchase`, `gift-event`                                                            |
-| `channel-subscribe-events-v1`      | user id           | 🔑   |                                         | not modelled                                                                                     |
-| `chat_moderator_actions`           | user id + channel | 🔑   |                                         | not modelled                                                                                     |
-| `community-points-channel-v1`      | channel id        | 🔓   | ✅ `CommunityPointsChannelEvent`        | `community-goal-contribution`, `custom-reward-updated`, `reward-redeemed` + 12 more              |
-| `community-points-user-v1`         | user id           | 🔑   | ✅ `CommunityPointsUserEvent`           | `points-earned`, `claim-available`, `claim-claimed` + 18 more                                    |
-| `content-classification-labels-v1` | channel id        | 🔓   | ✅ `ContentClassificationLabelsEvent`   | `channel-ccls-updated`                                                                           |
-| `creator-goals-events-v1`          | channel id        | 🔓   | ✅ `CreatorGoalsEvent`                  | `goal_updated` + `goal_created`, `goal_achieved`, `goal_finished`                                |
-| `follows`                          | user id           | 🔑   |                                         | not modelled                                                                                     |
-| `guest-star-channel-v1`            | channel id        | 🔓   | ✅ `GuestStarChannelEvent`              | `favorite-channel-update`                                                                        |
-| `hype-train-events-v1`             | channel id        | 🔓   |                                         | not modelled, legacy — prefer `-v2`                                                              |
-| `hype-train-events-v2`             | channel id        | 🔓   | ✅ `HypeTrainEvent`                     | `hype-train-approaching`, `hype-train-start`, `hype-train-level-up`, `hype-train-end` + 4 more   |
-| `leaderboard-events-v1`            | subtopic          | 🔓   | ✅ `LeaderboardEvent`                   | `clips-leaderboard-update`, `sub-gifts-sent`, `bits-usage-by-channel-v1`                         |
-| `onsite-notifications`             | user id           | 🔑   | ✅ `OnSiteNotificationEvent`            | `create-notification`, `update-summary` + `delete-notification`, `read-notifications`, …         |
-| `pinned-chat-updates-v1`           | channel id        | 🔓   | ✅ `PinChatUpdatesEvent`                | `pin-message`, `unpin-message`, `update-message`                                                 |
-| `polls`                            | channel id        | 🔓   | ✅ `PollEvent`                          | `POLL_CREATE`, `POLL_UPDATE`, `POLL_COMPLETE`, `POLL_ARCHIVE`, `POLL_TERMINATE`, `POLL_MODERATE` |
-| `predictions-channel-v1`           | channel id        | 🔓   | ✅ `PredictionEvent`                    | `event-created`, `event-updated`                                                                 |
-| `predictions-user-v1`              | user id           | 🔑   |                                         | `prediction-made`, `prediction-updated`, `prediction-result`                                     |
-| `private-callout`                  | user id           | 🔑   | ✅ `PrivateCalloutEvent`                | `send-private-callout`                                                                           |
-| `raid`                             | channel id        | 🔓   | ✅ `RaidUpdateV2Event \| RaidGoV2Event` | `raid_update_v2`, `raid_go_v2` + `raid_update`, `raid_cancel`, `raid_cancel_v2`                  |
-| `shoutout`                         | channel id        | 🔓   | ✅ `ShoutoutEvent`                      | `create`                                                                                         |
-| `stream-chat-room-v1`              | channel id        | 🔓   | ✅ `StreamChatRoomEvent`                | `chat_rich_embed`, `updated_room` + `updated_channel_chat_property`                              |
-| `subs-events-v1`                   | channel id        | 🔑   |                                         | not modelled                                                                                     |
-| `user-drop-events`                 | user id           | 🔑   | ✅ `UserDropEvent`                      | `drop-progress` + `drop-claim`, `drop-event`, `chest-roll-granted`                               |
-| `video-playback-by-id`             | channel id        | 🔓   | ✅ `VideoPlaybackByIdEvent`             | `viewcount`, `commercial` + `stream-up`, `stream-down`                                           |
-| `viewer-milestones`                | user id           | 🔑   | ✅ `ViewerMilestonesEvent`              | `watch-streak`, `viewer-milestones-update`, `streak-recovered`                                   |
-| `whispers`                         | user id           | 🔑   |                                         | not modelled                                                                                     |
+| Topic                              | Key               | Auth | Payload                                 | Emits                                                                                                                                                   |
+| ---------------------------------- | ----------------- | ---- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ads`                              | channel id        | 🔓   | ✅ `AdsEvent`                           | `midroll_request`, `ads-schedule-update`                                                                                                                |
+| `automod-queue`                    | user id + channel | 🔑   |                                         | not modelled                                                                                                                                            |
+| `bits-ext-v1-transaction`          | unknown           | 🔓   | ✅ `BitsExtTransactionEvent`            | no inner `type` _(not in `ChannelTopics`)_                                                                                                              |
+| `bits-rewards-celebration-v1`      | channel id        | 🔓   | ✅ `BitsRewardsCelebrationEvent`        | `automatic-reward-celebration`                                                                                                                          |
+| `broadcast-settings-update`        | channel id        | 🔓   | ✅ `BroadcastSettingsUpdateEvent`       | `broadcast_settings_update`                                                                                                                             |
+| `celebration-events-v1`            | channel id        | 🔓   | ✅ `CelebrationEvent`                   | `alert_sets_celebration`, `celebrations_message`                                                                                                        |
+| `channel-bits-events-v1`           | user id           | 🔑   |                                         | not modelled                                                                                                                                            |
+| `channel-bits-events-v2`           | user id           | 🔑   |                                         | not modelled                                                                                                                                            |
+| `channel-drop-events`              | channel id        | 🔓   |                                         | not modelled                                                                                                                                            |
+| `channel-ext-v1`                   | extension id      | 🧩   | ✅ `ChannelExtEvent`                    | no inner `type` _(not supported by the client)_                                                                                                         |
+| `channel-sub-gifts-v1`             | channel id        | 🔓   | ✅ `ChannelSubGiftsEvent`               | `mystery-gift-purchase`, `gift-event`                                                                                                                   |
+| `channel-subscribe-events-v1`      | user id           | 🔑   |                                         | not modelled                                                                                                                                            |
+| `chat_moderator_actions`           | user id + channel | 🔑   | ✅ `ChatModeratorActionsEvent`          | `moderation_action` _(not in `UserTopics` — composite key)_                                                                                             |
+| `chatrooms-user-v1`                | user id           | 🔑   | ✅ `ChatroomsUserEvent`                 | `refetch_video_token`, `user_moderation_action`                                                                                                         |
+| `collaboration-channel-v1`         | channel id        | 🔓   | ✅ `CollaborationChannelEvent`          | `group-created`, `group-updated`, `group-disbanded`                                                                                                     |
+| `community-points-channel-v1`      | channel id        | 🔓   | ✅ `CommunityPointsChannelEvent`        | `automatic-reward-redeemed`, `community-goal-contribution`, `custom-reward-updated`, `redemption-status-update`, `reward-redeemed` + 10 more            |
+| `community-points-user-v1`         | user id           | 🔑   | ✅ `CommunityPointsUserEvent`           | `points-earned`, `claim-available`, `claim-claimed` + 18 more                                                                                           |
+| `content-classification-labels-v1` | channel id        | 🔓   | ✅ `ContentClassificationLabelsEvent`   | `channel-ccls-updated`                                                                                                                                  |
+| `creator-goals-events-v1`          | channel id        | 🔓   | ✅ `CreatorGoalsEvent`                  | `goal_created`, `goal_updated`, `goal_achieved`, `goal_finished`                                                                                        |
+| `follows`                          | user id           | 🔑   | ✅ `FollowsEvent`                       | `user-followed` + `user-unfollowed`                                                                                                                     |
+| `guest-star-channel-v1`            | channel id        | 🔓   | ✅ `GuestStarChannelEvent`              | `favorite-channel-update`, `call-started`, `call-ended`                                                                                                 |
+| `hype-train-events-v1`             | channel id        | 🔓   |                                         | not modelled, legacy — prefer `-v2`                                                                                                                     |
+| `hype-train-events-v1.rewards`     | user id           | 🔓   | ✅ `HypeTrainRewardsEvent`              | `hype-train-rewards`                                                                                                                                    |
+| `hype-train-events-v2`             | channel id        | 🔓   | ✅ `HypeTrainEvent`                     | `hype-train-approaching`, `hype-train-start`, `hype-train-conductor-update`, `hype-train-level-up`, `hype-train-progression`, `hype-train-end` + 4 more |
+| `leaderboard-events-v1`            | subtopic          | 🔓   | ✅ `LeaderboardEvent`                   | `clips-leaderboard-update`, `sub-gifts-sent`, `bits-usage-by-channel-v1`                                                                                |
+| `onsite-notifications`             | user id           | 🔑   | ✅ `OnSiteNotificationEvent`            | `create-notification`, `update-summary`, `read-notifications`, `read-all-notifications` + `delete-notification`, `update-notification`                  |
+| `pinned-chat-updates-v1`           | channel id        | 🔓   | ✅ `PinChatUpdatesEvent`                | `pin-message`, `unpin-message`, `update-message`                                                                                                        |
+| `plusprogram-points-v1`            | channel id        | 🔓   | ✅ `PlusProgramPointsEvent`             | no inner `type`                                                                                                                                         |
+| `polls`                            | channel id        | 🔓   | ✅ `PollEvent`                          | `POLL_CREATE`, `POLL_UPDATE`, `POLL_COMPLETE`, `POLL_ARCHIVE`, `POLL_TERMINATE`, `POLL_MODERATE`                                                        |
+| `predictions-channel-v1`           | channel id        | 🔓   | ✅ `PredictionEvent`                    | `event-created`, `event-updated`                                                                                                                        |
+| `predictions-user-v1`              | user id           | 🔑   |                                         | `prediction-made`, `prediction-updated`, `prediction-result`                                                                                            |
+| `private-callout`                  | user id           | 🔑   | ✅ `PrivateCalloutEvent`                | `send-private-callout`                                                                                                                                  |
+| `promo-train-events-v1`            | channel id        | 🔓¹  | ✅ `PromoTrainEvent`                    | `progress`                                                                                                                                              |
+| `raid`                             | channel id        | 🔓   | ✅ `RaidUpdateV2Event \| RaidGoV2Event` | `raid_update_v2`, `raid_go_v2` + `raid_update`, `raid_cancel`, `raid_cancel_v2`                                                                         |
+| `shoutout`                         | channel id        | 🔓   | ✅ `ShoutoutEvent`                      | `create`                                                                                                                                                |
+| `stream-chat-room-v1`              | channel id        | 🔓   | ✅ `StreamChatRoomEvent`                | `chat_rich_embed`, `extension_message`, `updated_room` + `updated_channel_chat_property`                                                                |
+| `subs-events-v1`                   | channel id        | 🔑   |                                         | not modelled                                                                                                                                            |
+| `upload-v2`                        | upload id         | 🔓   | ✅ `UploadV2Event`                      | no inner `type` _(not in `ChannelTopics`)_                                                                                                              |
+| `user-drop-events`                 | user id           | 🔑   | ✅ `UserDropEvent`                      | `drop-progress` + `drop-claim`, `drop-event`, `chest-roll-granted`                                                                                      |
+| `user-emote-entitlements-v1`       | user id           | 🔑   | ✅ `UserEmoteEntitlementsEvent`         | no inner `type`                                                                                                                                         |
+| `user-moderation-notifications`    | user id + channel | 🔑   | ✅ `UserModerationNotificationsEvent`   | `automod_caught_message` _(not in `UserTopics` — composite key)_                                                                                        |
+| `user-preferences-update-v1`       | user id           | 🔑   | ✅ `UserPreferencesUpdateEvent`         | `chat-ui-settings:accessibility:*`                                                                                                                      |
+| `user-promotion-activation`        | user id           | 🔑   | ✅ `UserPromotionActivationEvent`       | no inner `type`                                                                                                                                         |
+| `video-playback-by-id`             | channel id        | 🔓   | ✅ `VideoPlaybackByIdEvent`             | `viewcount`, `commercial`, `stream-up`, `stream-down`                                                                                                   |
+| `viewer-milestones`                | user id           | 🔑   | ✅ `ViewerMilestonesEvent`              | `watch-streak`, `viewer-milestones-update`, `streak-recovered`                                                                                          |
+| `whispers`                         | user id           | 🔑   | ✅ `WhispersEvent`                      | `whisper_sent`, `thread` + `whisper_received`, `whisper_edited`, `whisper_deleted`, `threads`                                                           |
+
+¹ `promo-train-events-v1` has only been observed on an authenticated session; public (no-token) access has not been
+verified yet.
 
 > [!TIP]
-> `leaderboard-events-v1` is the only channel-style topic whose key is not a bare id. Pass the subtopic:
-> `onChannelEvent("leaderboard-events-v1", "clips-600513126", handler)`, `"sub-gifts-sent-600513126-MONTH"` or
-> `"bits-usage-by-channel-v1-600513126-WEEK"`.
+> Two `ChannelTopics` entries do not take a bare channel id:
+>
+> - `leaderboard-events-v1` takes a subtopic: `onChannelEvent("leaderboard-events-v1", "clips-600513126", handler)`,
+>   `"sub-gifts-sent-600513126-MONTH"` or `"bits-usage-by-channel-v1-600513126-WEEK"`.
+> - `hype-train-events-v1.rewards` takes a user id: `onChannelEvent("hype-train-events-v1.rewards", userId, handler)`.
 
 > [!IMPORTANT]
 > `onUserEvent()` always builds `<topic>.<auth.userId>`, so one client serves one authenticated user. Composite
-> `<userId>.<channelId>` keys (`chat_moderator_actions`, `automod-queue`, `private-callout`, `viewer-milestones`) are
-> known to Twitch but not exposed by this client yet.
+> `<userId>.<channelId>` keys (`chat_moderator_actions`, `automod-queue`, `user-moderation-notifications`,
+> `private-callout`, `viewer-milestones`) are known to Twitch but not exposed by `onUserEvent()` yet.
 
 Topics without ✅ are known by prefix but have no payload type yet. The full catalog — `KnownDeviceTopics`,
 `KnownUserTopics`, `KnownChannelTopics`, `KnownExtensionTopics`, `KnownTopic` — is exported from
@@ -325,7 +345,8 @@ import type {
   topic prefix catalog;
 - `HermesMessage` / `HermesClientMessage` — envelopes received from and sent to the server.
 
-Narrowing works on the inner `type`, because every modelled payload is a discriminated union:
+Most modelled payloads are discriminated unions keyed by the inner `type` (a few omit `type` and declare
+`type?: never`):
 
 ```ts
 function onPoll(event: PollEvent) {
@@ -385,16 +406,23 @@ fallback, soft and hard reconnects, both watchdogs, backoff, giving up, and comp
 - **A topic may emit more event types than modelled.** The tables list every known inner `type`; only the payloads
   described in `src/types.ts` are typed. An unmodelled event still reaches the handler, but TypeScript types it as one
   of the modelled variants.
-- **Composite user keys are not supported by `onUserEvent()`.** `private-callout` and `viewer-milestones` can also be
-  scoped to a channel as `<userId>.<channelId>`; the client subscribes the user-wide form.
-- **`leaderboard-events-v1` takes a subtopic, not a channel id.** Pass `clips-<channelId>`, `sub-gifts-sent-<channelId>-<unit>`
-  or `bits-usage-by-channel-v1-<channelId>-<unit>` as the key.
+- **Composite user keys are not supported by `onUserEvent()`.** `private-callout` and `viewer-milestones` also accept
+  `<userId>.<channelId>` (the client subscribes the user-wide form). `chat_moderator_actions` and
+  `user-moderation-notifications` only use `<userId>.<channelId>`, so their types live in `src/types.ts` without a
+  `UserTopics` entry.
+- **Non-channel keys in `ChannelTopics` / `src/types.ts`.** `leaderboard-events-v1` takes a subtopic
+  (`clips-<channelId>`, `sub-gifts-sent-<channelId>-<unit>`, `bits-usage-by-channel-v1-<channelId>-<unit>`) and
+  `hype-train-events-v1.rewards` takes a `<userId>`. `upload-v2` (upload id) and `bits-ext-v1-transaction` (key
+  format unconfirmed) are typed in `src/types.ts` but omitted from `ChannelTopics`.
+- **`promo-train-events-v1` auth mode is unverified without a token.** It is listed in `ChannelTopics` by analogy
+  with other `<channelId>` topics, but has only been captured on an authenticated socket.
 - **Extension JWT topics are not supported.** The socket authenticates a user only.
 - **Browser `WebSocket` cannot override handshake headers.** In browsers and Deno, `options.headers` (including the
   default `Origin` and `User-Agent`) are ignored and `defaultCreateWebSocket` automatically falls back to
   `new WebSocket(url)`.
-- **Some payload fields are deliberately `unknown`.** Twitch sends opaque GraphQL fragments (`sharedProgress`,
-  `treasureTrainDetails`, multipliers and similar) whose shape is not stable.
+- **Some payload fields are deliberately `unknown`.** Twitch sends opaque or unstable values (`sharedProgress`,
+  `sharedHypeTrainDetails`, `shared_train_details`, `treasure_train_details` on `hype-train-approaching`, `multipliers`,
+  whisper `emotes`, `ReportReasons`, etc.) where no concrete shape has been observed.
 - **No subscribe rate limiting.** Many topics at once are sent one by one; batching is a TODO in the client.
 - **Deprecated typo aliases** `OnSiteNotifictaionEvent` and `CreateNotifictaionEvent` are kept for compatibility. Use
   `OnSiteNotificationEvent` and `CreateNotificationEvent`.
