@@ -1,6 +1,6 @@
 {
   "name": "@shevernitskiy/twitch-hermes",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": false,
   "description": "Twitch Hermes websocket client",
   "keywords": [
